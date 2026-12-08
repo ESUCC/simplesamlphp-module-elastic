@@ -1,0 +1,114 @@
+# Paste into Kibana -> Dev Tools -> Console.
+# Fleet's managed index templates for these datasets automatically include the
+# logs-<dataset>@custom component templates and call the logs-<dataset>@custom ingest pipelines.
+# You can create them before or after adding the integrations; they apply from the next rollover
+# (POST logs-simplesamlphp.log-default/_rollover to apply immediately).
+
+# ---------------------------------------------------------------- retention (ILM)
+# Long-term retention lives in Elastic; the local files are only a short buffer (see logrotate).
+PUT _ilm/policy/simplesamlphp-log
+{
+  "policy": {
+    "phases": {
+      "hot":    { "actions": { "rollover": { "max_age": "1d", "max_primary_shard_size": "50gb" } } },
+      "delete": { "min_age": "30d", "actions": { "delete": {} } }
+    }
+  }
+}
+
+PUT _ilm/policy/simplesamlphp-audit
+{
+  "policy": {
+    "phases": {
+      "hot":    { "actions": { "rollover": { "max_age": "7d", "max_primary_shard_size": "50gb" } } },
+      "delete": { "min_age": "365d", "actions": { "delete": {} } }
+    }
+  }
+}
+
+# ---------------------------------------------------------------- mappings
+PUT _component_template/logs-simplesamlphp.log@custom
+{
+  "template": {
+    "settings": { "index.lifecycle.name": "simplesamlphp-log" },
+    "mappings": {
+      "properties": {
+        "client": { "properties": { "ip": { "type": "ip" } } },
+        "simplesamlphp": {
+          "properties": {
+            "trackid": { "type": "keyword" },
+            "stat":    { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}
+
+PUT _component_template/logs-simplesamlphp.audit@custom
+{
+  "template": {
+    "settings": { "index.lifecycle.name": "simplesamlphp-audit" },
+    "mappings": {
+      "properties": {
+        "client": { "properties": { "ip": { "type": "ip" } } },
+        "user": { "properties": { "name": { "type": "keyword" }, "hash": { "type": "keyword" } } },
+        "simplesamlphp": {
+          "properties": {
+            "trackid":    { "type": "keyword" },
+            "authsource": { "type": "keyword" },
+            "source":      { "properties": { "entityid": { "type": "keyword" } } },
+            "destination": { "properties": { "entityid": { "type": "keyword" } } },
+            "authenticating_authority": {
+              "properties": {
+                "chain":     { "type": "keyword" },
+                "origin":    { "type": "keyword" },
+                "last":      { "type": "keyword" },
+                "depth":     { "type": "integer" },
+                "truncated": { "type": "boolean" }
+              }
+            },
+            "attributes": { "type": "object", "dynamic": true }
+          }
+        }
+      },
+      "dynamic_templates": [
+        {
+          "simplesamlphp_attributes_as_keyword": {
+            "path_match": "simplesamlphp.attributes.*",
+            "mapping": { "type": "keyword", "ignore_above": 1024 }
+          }
+        }
+      ]
+    }
+  }
+}
+
+# ---------------------------------------------------------------- optional: GeoIP on client.ip
+PUT _ingest/pipeline/logs-simplesamlphp.audit@custom
+{
+  "processors": [
+    { "geoip": { "field": "client.ip", "target_field": "client.geo", "ignore_missing": true } }
+  ]
+}
+
+# ---------------------------------------------------------------- example queries
+# Logins per home IdP (works for any proxy depth):
+GET logs-simplesamlphp.audit-*/_search
+{
+  "size": 0,
+  "aggs": { "home_idp": { "terms": { "field": "simplesamlphp.authenticating_authority.origin" } } }
+}
+
+# Every login that went through a given IdP at ANY hop of the chain:
+GET logs-simplesamlphp.audit-*/_search
+{
+  "query": { "term": { "simplesamlphp.authenticating_authority.chain": "https://hub.example.org/idp" } }
+}
+
+# All app log lines for one login (join on track ID):
+GET logs-simplesamlphp.log-*/_search
+{
+  "query": { "term": { "simplesamlphp.trackid": "<trackid from an audit event>" } },
+  "sort": [ { "@timestamp": "asc" } ]
+}

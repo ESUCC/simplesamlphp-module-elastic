@@ -1,0 +1,46 @@
+# Example: SimpleSAMLphp + Elastic Agent (Fleet-managed) + logrotate sidecar.
+# Merge into your existing compose setup. Set FLEET_URL / FLEET_ENROLLMENT_TOKEN in .env.
+
+services:
+  simplesamlphp:
+    volumes:
+      # Shipped: NDJSON written by the elastic module (loggingdir).
+      - ssp-logs:/var/log/simplesamlphp
+      # NOT shipped: local debug log (elastic.debugfile). A bind mount so you can read it on the host.
+      - ./debug-logs:/var/simplesamlphp/debug
+
+  elastic-agent:
+    image: docker.elastic.co/elastic-agent/elastic-agent:${ELASTIC_STACK_VERSION:-9.2.0}
+    restart: unless-stopped
+    user: root            # needs to read files written by the PHP user; it mounts them read-only
+    environment:
+      FLEET_ENROLL: "1"
+      FLEET_URL: ${FLEET_URL}
+      FLEET_ENROLLMENT_TOKEN: ${FLEET_ENROLLMENT_TOKEN}
+      # FLEET_CA: /certs/ca.crt   # if Fleet Server uses a private CA
+    volumes:
+      # Read-only, and ONLY the shipped directory: the debug log is not visible to the agent at all.
+      - ssp-logs:/var/log/simplesamlphp:ro
+      # Persist agent state (enrollment + read positions). Without it a re-created container
+      # re-enrolls and re-reads or skips log data.
+      - elastic-agent-state:/usr/share/elastic-agent/state
+
+  logrotate:
+    image: alpine:3
+    restart: unless-stopped
+    # logrotate ignores config files not owned by root, so copy the bind-mounted file in first.
+    command: >
+      sh -c "apk add --no-cache logrotate &&
+             install -o root -g root -m 0644 /config/simplesamlphp-elastic /etc/logrotate.d/simplesamlphp-elastic &&
+             echo '15 * * * * /usr/sbin/logrotate -s /var/lib/logrotate/status /etc/logrotate.d/simplesamlphp-elastic' | crontab - &&
+             crond -f -l 8"
+    volumes:
+      - ssp-logs:/var/log/simplesamlphp
+      - ./debug-logs:/var/simplesamlphp/debug
+      - ../logrotate/simplesamlphp-elastic:/config/simplesamlphp-elastic:ro
+      - logrotate-state:/var/lib/logrotate
+
+volumes:
+  ssp-logs:
+  elastic-agent-state:
+  logrotate-state:

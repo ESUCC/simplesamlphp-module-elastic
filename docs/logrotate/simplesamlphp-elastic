@@ -1,0 +1,36 @@
+# Rotation for the NDJSON files Elastic Agent ships.
+#
+# Locally these files are only a buffer for Elastic or Elastic Agent outages, so keep a few days.
+# The module opens and closes the file on every write, so a plain rename is safe: no copytruncate,
+# no PHP-FPM reload. The next log line creates a fresh file (owned by the PHP user).
+#
+# Elastic Agent reads simplesamlphp.ndjson* / audit.ndjson* and excludes *.gz. With fingerprint
+# file identity it follows a renamed file (.ndjson -> .ndjson.1) and finishes reading it.
+# delaycompress keeps .1 uncompressed for one extra cycle so the agent has time to finish.
+#
+# Data-loss window: an agent outage longer than `rotate` days.
+
+/var/log/simplesamlphp/simplesamlphp.ndjson
+/var/log/simplesamlphp/audit.ndjson
+{
+    daily
+    rotate 3
+    missingok
+    notifempty
+    nocreate
+    compress
+    delaycompress
+}
+
+# Local-only debug log (never shipped). Adjust retention to taste.
+/var/simplesamlphp/debug/simplesamlphp-debug.log
+{
+    daily
+    rotate 7
+    maxsize 200M
+    missingok
+    notifempty
+    nocreate
+    compress
+    delaycompress
+}
