@@ -20,8 +20,8 @@ SimpleSAMLphp ──> /var/log/simplesamlphp/simplesamlphp.ndjson ──┐
 ## Install
 
 ```sh
-composer repo add nnnc vcs https://github.com/nnnc-org/simplesamlphp-module-elastic
-composer require nnnc-org/simplesamlphp-module-elastic
+composer repo add esucc vcs https://github.com/ESUCC/simplesamlphp-module-elastic
+composer require esucc/simplesamlphp-module-elastic
 ```
 
 ## Configure SimpleSAMLphp

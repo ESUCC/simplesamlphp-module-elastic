@@ -1,5 +1,5 @@
 {
-    "name": "nnnc-org/simplesamlphp-module-elastic",
+    "name": "esucc/simplesamlphp-module-elastic",
     "description": "Structured (ECS/NDJSON) application logs and login audit events from SimpleSAMLphp, for shipping to Elastic",
     "type": "simplesamlphp-module",
     "license": "MIT",
@@ -23,8 +23,8 @@
         }
     },
     "support": {
-        "issues": "https://github.com/nnnc-org/simplesamlphp-module-elastic/issues",
-        "source": "https://github.com/nnnc-org/simplesamlphp-module-elastic"
+        "issues": "https://github.com/ESUCC/simplesamlphp-module-elastic/issues",
+        "source": "https://github.com/ESUCC/simplesamlphp-module-elastic"
     },
     "config": {
         "allow-plugins": {
